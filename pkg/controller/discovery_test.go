@@ -12,16 +12,16 @@ import (
 	"github.com/cosi-project/runtime/pkg/state/impl/inmem"
 	"github.com/cosi-project/runtime/pkg/state/impl/namespaced"
 	infrav1 "github.com/kommodity-io/cluster-api-provider-bringyourowntalos/api/v1alpha1"
+	storageapi "github.com/siderolabs/talos/pkg/machinery/api/storage"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
-	storageapi "github.com/siderolabs/talos/pkg/machinery/api/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/cluster-api/util/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
 )
 
 // testNICName is the fixed NIC name used across identity discovery tests.
@@ -106,7 +106,7 @@ func TestDiscoverCPUSkipsUnpopulatedSocket(t *testing.T) {
 	result := DiscoveryResult{}
 	discoverCPU(t.Context(), cosi, &result)
 
-	assert.Equal(t, int32(64), result.CPU.Cores)  // only populated socket
+	assert.Equal(t, int32(64), result.CPU.Cores) // only populated socket
 	assert.Equal(t, int32(1), result.CPU.Packages)
 }
 
@@ -147,19 +147,19 @@ func TestRoundQuantity(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		ki     int64
-		label  string
+		ki    int64
+		label string
 	}{
-		{3 * 1024 * 1024, "3G"},      // ~3Gi -> 3G
-		{7 * 1024 * 1024, "7G"},      // ~7Gi -> 7G
-		{15 * 1024 * 1024, "15G"},    // ~15Gi -> 15G
-		{64 * 1024 * 1024, "64G"},    // ~64Gi -> 64G
-		{250 * 1024 * 1024, "250G"},  // ~250Gi -> 250G
-		{800 * 1024 * 1024, "800G"},  // ~800Gi -> 800G
-		{1024 * 1024 * 1024, "1T"},   // 1Ti -> 1T
-		{1500 * 1024 * 1024, "1T"},   // ~1.46Ti -> 1T
-		{1900 * 1024 * 1024, "2T"},   // ~1.85Ti -> 2T
-		{4000 * 1024 * 1024, "4T"},   // ~3.9Ti -> 4T
+		{3 * 1024 * 1024, "3G"},     // ~3Gi -> 3G
+		{7 * 1024 * 1024, "7G"},     // ~7Gi -> 7G
+		{15 * 1024 * 1024, "15G"},   // ~15Gi -> 15G
+		{64 * 1024 * 1024, "64G"},   // ~64Gi -> 64G
+		{250 * 1024 * 1024, "250G"}, // ~250Gi -> 250G
+		{800 * 1024 * 1024, "800G"}, // ~800Gi -> 800G
+		{1024 * 1024 * 1024, "1T"},  // 1Ti -> 1T
+		{1500 * 1024 * 1024, "1T"},  // ~1.46Ti -> 1T
+		{1900 * 1024 * 1024, "2T"},  // ~1.85Ti -> 2T
+		{4000 * 1024 * 1024, "4T"},  // ~3.9Ti -> 4T
 	}
 
 	for _, c := range cases {
@@ -713,7 +713,6 @@ func TestPopulateFromDiscoveryOverwritesIdentityOnNewResult(t *testing.T) {
 	require.NotNil(t, host.Status.Identity)
 	assert.Equal(t, "new-uuid", host.Status.Identity.SystemUUID)
 }
-
 
 // newTestCOSI builds a multi-namespace in-memory COSI state for identity
 // discovery tests. The hardware and network namespaces hold the

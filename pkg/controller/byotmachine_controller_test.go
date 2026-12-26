@@ -18,10 +18,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	cloudproviderapi "k8s.io/cloud-provider/api"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
+	clusterv1beta2 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/controllers/clustercache"
-	"sigs.k8s.io/cluster-api/util/conditions"
-	"sigs.k8s.io/cluster-api/util/patch"
+	v1beta2conditions "sigs.k8s.io/cluster-api/util/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/patch"
 	ctrl "sigs.k8s.io/controller-runtime"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -62,7 +64,7 @@ func newByotMachine(publicIP string) *infrav1.ByotMachine {
 			Namespace: testNamespace,
 			UID:       testMachineUID,
 			Labels: map[string]string{
-				clusterv1.ClusterNameLabel: testClusterName,
+				clusterv1beta2.ClusterNameLabel: testClusterName,
 			},
 		},
 		Spec: infrav1.ByotMachineSpec{
@@ -101,7 +103,7 @@ func TestByotMachineReconcileAddsFinalizer(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	byotMachine := newByotMachine("203.0.113.10")
@@ -142,7 +144,7 @@ func newAdoptedByotMachine(publicIP string, configHash string) *infrav1.ByotMach
 	machine.Status.LastAppliedConfigSHA = configHash
 	machine.OwnerReferences = []metav1.OwnerReference{
 		{
-			APIVersion: clusterv1.GroupVersion.String(),
+			APIVersion: clusterv1beta2.GroupVersion.String(),
 			Kind:       "Machine",
 			Name:       testMachineName,
 			UID:        testMachineUID,
@@ -157,19 +159,19 @@ func newAdoptedByotMachine(publicIP string, configHash string) *infrav1.ByotMach
 // for readability even though current callers share a default.
 //
 //nolint:unparam // test builder: parameter documents intent for future cases
-func newOwningMachine(dataSecretName string) *clusterv1.Machine {
-	return &clusterv1.Machine{
+func newOwningMachine(dataSecretName string) *clusterv1beta2.Machine {
+	return &clusterv1beta2.Machine{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      testMachineName,
 			Namespace: testNamespace,
 			UID:       testMachineUID,
 			Labels: map[string]string{
-				clusterv1.ClusterNameLabel: testClusterName,
+				clusterv1beta2.ClusterNameLabel: testClusterName,
 			},
 		},
-		Spec: clusterv1.MachineSpec{
+		Spec: clusterv1beta2.MachineSpec{
 			ClusterName: testClusterName,
-			Bootstrap: clusterv1.Bootstrap{
+			Bootstrap: clusterv1beta2.Bootstrap{
 				DataSecretName: &dataSecretName,
 			},
 		},
@@ -200,7 +202,7 @@ func TestByotMachineReconcileNoOpWhenConfigUnchanged(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	configData := []byte("cluster:\n  controlPlane: {}\n")
@@ -209,7 +211,7 @@ func TestByotMachineReconcileNoOpWhenConfigUnchanged(t *testing.T) {
 	byotMachine := newAdoptedByotMachine("203.0.113.10", currentHash)
 	host := newClaimedByotHost("203.0.113.10")
 	machine := newOwningMachine("test-bootstrap")
-	machine.Status.NodeRef = &corev1.ObjectReference{Name: "test-node"} // node already linked
+	machine.Status.NodeRef = clusterv1beta2.MachineNodeReference{Name: "test-node"} // node already linked
 	secret := newBootstrapSecret("test-bootstrap", "default", configData)
 
 	client := fake.NewClientBuilder().
@@ -237,7 +239,7 @@ func TestByotMachineReconcileDoesNotReadoptOnFailedUpgrade(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	configData := []byte("cluster:\n  controlPlane: {}\n")
@@ -253,7 +255,7 @@ func TestByotMachineReconcileDoesNotReadoptOnFailedUpgrade(t *testing.T) {
 
 	host := newClaimedByotHost("203.0.113.10")
 	machine := newOwningMachine("test-bootstrap")
-	machine.Status.NodeRef = &corev1.ObjectReference{Name: "test-node"}
+	machine.Status.NodeRef = clusterv1beta2.MachineNodeReference{Name: "test-node"}
 	secret := newBootstrapSecret("test-bootstrap", "default", configData)
 
 	client := fake.NewClientBuilder().
@@ -291,7 +293,7 @@ func TestByotMachineReconcileRequeuesWhenClusterTalosConfigMissing(t *testing.T)
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	byotMachine := newAdoptedByotMachine("203.0.113.10", "stale-hash")
@@ -321,7 +323,7 @@ func TestByotMachineReconcileDeleteBlocksUntilResetSucceeds(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// 127.0.0.1 refuses the Talos API connection immediately: the reset
@@ -360,7 +362,7 @@ func TestByotMachineReconcileDeleteReleasesWithoutReset(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// A ByotMachine that never claimed a host is removed immediately on
@@ -398,7 +400,7 @@ func TestByotMachineReconcileDeleteReleasesClaimedNeverAdoptedHostWithoutReset(t
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// A ByotMachine that claimed a host but never adopted it (Ready=false, e.g.
@@ -458,7 +460,7 @@ func TestByotMachineReconcileDeleteResetsClaimedHostWhenNodeNotInMaintenance(t *
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// Config was applied to the node but Ready is false: the adoption
@@ -542,7 +544,7 @@ func TestByotMachineReconcileDeleteResetCarriesHostWipeList(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// An adopted node (not in maintenance) with a host wipe list gets the
@@ -592,7 +594,7 @@ func TestByotMachineReconcileDeleteMaintenanceBypassIssuesUserDisksOnlyReset(t *
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// The node already answers in maintenance, but the host lists devices
@@ -638,7 +640,7 @@ func TestByotMachineReconcileDeleteWipeResetFailureBlocksAndSetsCondition(t *tes
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// Fail-closed: a wipe reset failure keeps the ByotMachine finalizer,
@@ -691,7 +693,7 @@ func TestByotMachineReconcileDeleteWipeResetFailureRetriesThenClearsCondition(t 
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// Transient failure: the first reset fails (condition set, deletion
@@ -772,7 +774,7 @@ func TestFinalizeUpgradeFailureResetNeverWipesUserDisks(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// The upgrade-failure reset must not wipe the host's listed devices:
@@ -804,7 +806,7 @@ func TestByotMachineReconcileJoinPreflightFailsWithoutCredentials(t *testing.T) 
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// 127.0.0.1 refuses every Talos API connection: the machine is neither
@@ -815,7 +817,7 @@ func TestByotMachineReconcileJoinPreflightFailsWithoutCredentials(t *testing.T) 
 	host := newClaimedByotHost("127.0.0.1")
 	byotMachine.OwnerReferences = []metav1.OwnerReference{
 		{
-			APIVersion: clusterv1.GroupVersion.String(),
+			APIVersion: clusterv1beta2.GroupVersion.String(),
 			Kind:       "Machine",
 			Name:       "test-machine",
 			UID:        testMachineUID,
@@ -854,7 +856,7 @@ func TestResetCredentialCandidatesOrder(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	byotMachine := newByotMachine("203.0.113.10")
@@ -883,7 +885,7 @@ func TestResetCredentialCandidatesInsecureOnly(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	byotMachine := newByotMachine("203.0.113.10")
@@ -1084,7 +1086,7 @@ func TestEnsureNodeLinkedRetriggersWhenNoNodeRef(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	byotMachine := newAdoptedByotMachine("203.0.113.10", "hash")
@@ -1115,13 +1117,13 @@ func TestEnsureNodeLinkedClearsAnnotationWhenLinked(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	byotMachine := newAdoptedByotMachine("203.0.113.10", "hash")
 	byotMachine.Annotations = map[string]string{nodeLinkRetriggerAnnotation: "12345"}
 	machine := newOwningMachine("test-bootstrap")
-	machine.Status.NodeRef = &corev1.ObjectReference{Name: "test-node"} // node now linked
+	machine.Status.NodeRef = clusterv1beta2.MachineNodeReference{Name: "test-node"} // node now linked
 
 	client := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -1148,7 +1150,7 @@ func TestEnsureNodeLinkedNoopWhenNotReady(t *testing.T) {
 
 	scheme := newTestScheme(t)
 
-	err := clusterv1.AddToScheme(scheme)
+	err := clusterv1beta2.AddToScheme(scheme)
 	require.NoError(t, err)
 
 	// Not yet adopted: nothing to link, no requeue.
@@ -2044,11 +2046,11 @@ func upgradeTestClient(t *testing.T, byotMachine *infrav1.ByotMachine) ctrlclien
 	t.Helper()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	host := newClaimedByotHost(testHostPublicIP)
 	machine := newOwningMachine("test-bootstrap")
-	machine.Status.NodeRef = &corev1.ObjectReference{Name: "test-node"} // node already linked
+	machine.Status.NodeRef = clusterv1beta2.MachineNodeReference{Name: "test-node"} // node already linked
 	bootstrap := newBootstrapSecret("test-bootstrap", "default", []byte("config"))
 	talosConfig := newTalosConfigSecret("test-cluster-talosconfig", "default", []byte("cluster-talosconfig"))
 
@@ -2472,7 +2474,7 @@ func TestEnsureTalosVersionBootIDGateComplete(t *testing.T) {
 }
 
 // TestClusterControlPlaneReady verifies the worker-adoption gate's signal:
-// the helper reports Ready only when the Cluster carries ControlPlaneReady
+// the helper reports Ready only when the Cluster carries ControlPlaneAvailable
 // True. A worker is held at WaitingForControlPlane until the control plane
 // provider (TalosControlPlane) sets this condition, so the worker's apid can
 // obtain certs from trustd on a live CP instead of wedging against an
@@ -2481,18 +2483,17 @@ func TestClusterControlPlaneReady(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
-	applyCondition := func(status corev1.ConditionStatus) func(*clusterv1.Cluster) {
-		return func(cluster *clusterv1.Cluster) {
+	applyCondition := func(status corev1.ConditionStatus) func(*clusterv1beta2.Cluster) {
+		return func(cluster *clusterv1beta2.Cluster) {
 			switch status {
 			case corev1.ConditionTrue:
-				conditions.MarkTrue(cluster, clusterv1.ControlPlaneReadyCondition)
+				setControlPlaneAvailable(cluster, metav1.ConditionTrue)
 			case corev1.ConditionFalse:
-				conditions.MarkFalse(cluster, clusterv1.ControlPlaneReadyCondition,
-					"Provisioning", clusterv1.ConditionSeverityWarning, "")
+				setControlPlaneAvailable(cluster, metav1.ConditionFalse)
 			case corev1.ConditionUnknown:
-				// No condition set: the helper reads no ControlPlaneReady.
+				// No condition set: the helper reads no ControlPlaneAvailable.
 			}
 		}
 	}
@@ -2516,7 +2517,7 @@ func TestClusterControlPlaneReady(t *testing.T) {
 			var objs []ctrlclient.Object
 
 			if scenario.present {
-				cluster := &clusterv1.Cluster{
+				cluster := &clusterv1beta2.Cluster{
 					ObjectMeta: metav1.ObjectMeta{Name: testClusterName, Namespace: testNamespace},
 				}
 				applyCondition(scenario.status)(cluster)
@@ -2533,17 +2534,25 @@ func TestClusterControlPlaneReady(t *testing.T) {
 	}
 }
 
-// gateCluster builds a Cluster whose ControlPlaneReady condition matches ready
+// setControlPlaneAvailable sets the condition the worker-adoption gate reads.
+func setControlPlaneAvailable(cluster *clusterv1beta2.Cluster, status metav1.ConditionStatus) {
+	v1beta2conditions.Set(cluster, metav1.Condition{
+		Type:   clusterv1beta2.ClusterControlPlaneAvailableCondition,
+		Status: status,
+		Reason: "Test",
+	})
+}
+
+// gateCluster builds a Cluster whose ControlPlaneAvailable condition matches ready
 // for the worker-adoption-gate integration tests.
-func gateCluster(ready bool) *clusterv1.Cluster {
-	cluster := &clusterv1.Cluster{
+func gateCluster(ready bool) *clusterv1beta2.Cluster {
+	cluster := &clusterv1beta2.Cluster{
 		ObjectMeta: metav1.ObjectMeta{Name: testClusterName, Namespace: testNamespace},
 	}
 	if ready {
-		conditions.MarkTrue(cluster, clusterv1.ControlPlaneReadyCondition)
+		setControlPlaneAvailable(cluster, metav1.ConditionTrue)
 	} else {
-		conditions.MarkFalse(cluster, clusterv1.ControlPlaneReadyCondition,
-			"Provisioning", clusterv1.ConditionSeverityWarning, "")
+		setControlPlaneAvailable(cluster, metav1.ConditionFalse)
 	}
 
 	return cluster
@@ -2565,13 +2574,13 @@ func gateReconciler(client ctrlclient.Client) *ByotMachineReconciler {
 // owning Machine, bootstrap secret) ready to reach the adoption gate.
 // controlPlane labels the owning Machine as a control-plane member.
 func gateAdoptionFixture(controlPlane bool) (
-	*infrav1.ByotMachine, *clusterv1.Machine, *infrav1.ByotHost, *corev1.Secret,
+	*infrav1.ByotMachine, *clusterv1beta2.Machine, *infrav1.ByotHost, *corev1.Secret,
 ) {
 	byotMachine := newByotMachine("127.0.0.1")
 	byotMachine.Finalizers = []string{byotMachineFinalizer}
 	byotMachine.OwnerReferences = []metav1.OwnerReference{
 		{
-			APIVersion: clusterv1.GroupVersion.String(),
+			APIVersion: clusterv1beta2.GroupVersion.String(),
 			Kind:       "Machine",
 			Name:       testMachineName,
 			UID:        testMachineUID,
@@ -2595,7 +2604,7 @@ func gateTestClient(t *testing.T, objs ...ctrlclient.Object) ctrlclient.Client {
 	t.Helper()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	return fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -2826,7 +2835,7 @@ func TestByotMachineReconcileCustomRequeueAfterBootstrapFlowsThrough(t *testing.
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	byotMachine := newByotMachine("203.0.113.10")
 
@@ -2946,7 +2955,7 @@ func TestByotMachineReconcileCustomRequeueAfterResetIssuedFlowsThrough(t *testin
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	byotMachine := newAdoptedByotMachine("127.0.0.1", "config-hash")
 	host := newClaimedByotHost("127.0.0.1")
@@ -2975,7 +2984,7 @@ func TestEnsureNodeLinkedCustomRequeueAfterNodeLinkFlowsThrough(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	byotMachine := newAdoptedByotMachine("203.0.113.10", "hash")
 	machine := newOwningMachine("test-bootstrap") // no NodeRef
@@ -3013,13 +3022,13 @@ func newClaimedByotHostWithLabels(labels map[string]string) *infrav1.ByotHost {
 func newLabelSyncReconciler(
 	t *testing.T,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 	objs ...ctrlclient.Object,
 ) (*ByotMachineReconciler, ctrlclient.Client) {
 	t.Helper()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtObjs := make([]ctrlclient.Object, 0, 2+len(objs))
 	mgmtObjs = append(mgmtObjs, byotMachine, machine)
@@ -3071,7 +3080,7 @@ func TestPatchWorkloadNodeLabelsPreservesExistingNodeLabels(t *testing.T) {
 	host := newClaimedByotHostWithLabels(map[string]string{"byot.io/cpu-arch": "arm64"})
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3107,7 +3116,7 @@ func TestPatchWorkloadNodeLabelsOverwritesOnCollision(t *testing.T) {
 	host := newClaimedByotHostWithLabels(map[string]string{"site": "copenhagen"})
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3139,9 +3148,9 @@ func TestPatchWorkloadNodeLabelsStripsReservedPrefixes(t *testing.T) {
 	byotMachine := newAdoptedByotMachine(testHostPublicIP, "hash")
 	machine := newOwningMachine("test-bootstrap")
 	host := newClaimedByotHostWithLabels(map[string]string{
-		"byot.io/gpu-model":           "A100",
-		"kubernetes.io/hostname":      "node-1",
-		"k8s.io/role":                 "worker",
+		"byot.io/gpu-model":             "A100",
+		"kubernetes.io/hostname":        "node-1",
+		"k8s.io/role":                   "worker",
 		"cluster.x-k8s.io/cluster-name": "test-cluster",
 	})
 
@@ -3195,7 +3204,7 @@ func TestPatchWorkloadNodeLabelsNoPatchWhenAllFilteredOut(t *testing.T) {
 
 	patched := false
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3238,7 +3247,7 @@ func TestPatchWorkloadNodeLabelsNoPatchWhenAlreadyMatching(t *testing.T) {
 	host := newClaimedByotHostWithLabels(map[string]string{"byot.io/gpu-model": "A100"})
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3285,7 +3294,7 @@ func TestSyncNodeLabelsFallsBackToIPDirectOnClusterNotConnected(t *testing.T) {
 	host := newClaimedByotHostWithLabels(map[string]string{"site": "copenhagen"})
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3322,7 +3331,7 @@ func TestSyncNodeLabelsRequeuesWhenNodeNotFound(t *testing.T) {
 	host := newClaimedByotHostWithLabels(map[string]string{"site": "copenhagen"})
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3350,7 +3359,7 @@ func TestSyncNodeLabelsSkipsWhenNoClusterCache(t *testing.T) {
 	host := newClaimedByotHostWithLabels(map[string]string{"site": "copenhagen"})
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3391,7 +3400,7 @@ func TestSyncNodeLabelsSkipsWhenByoHostNotFound(t *testing.T) {
 	machine := newOwningMachine("test-bootstrap")
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3434,7 +3443,7 @@ func TestSyncNodeLabelsRequeuesOnByoHostGetError(t *testing.T) {
 	machine := newOwningMachine("test-bootstrap")
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	mgmtClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -3588,7 +3597,7 @@ func TestFilterHostLabelsStripsReservedSubdomains(t *testing.T) {
 
 	result := filterHostLabels(map[string]string{
 		"byot.io/gpu-model":                       "A100",
-		"node-role.kubernetes.io/control-plane":  "",
+		"node-role.kubernetes.io/control-plane":   "",
 		"topology.kubernetes.io/zone":             "eu-cph",
 		"node-restriction.kubernetes.io/isolated": "",
 		"node-role.k8s.io/worker":                 "",

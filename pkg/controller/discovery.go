@@ -17,12 +17,12 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	infrav1 "github.com/kommodity-io/cluster-api-provider-bringyourowntalos/api/v1alpha1"
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
+	storageapi "github.com/siderolabs/talos/pkg/machinery/api/storage"
+	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
-	storageapi "github.com/siderolabs/talos/pkg/machinery/api/storage"
-	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
@@ -216,25 +216,25 @@ var gpuModelTable = map[string]struct {
 	hbmBytes int64
 }{
 	// Hopper (GH100).
-	"10de:2330": {"h100-sxm5", 80 << 30},  // H100 SXM5 80GB
-	"10de:2331": {"h100-pcie", 80 << 30},   // H100 PCIe 80GB
-	"10de:2336": {"h100", 80 << 30},        // H100
+	"10de:2330": {"h100-sxm5", 80 << 30}, // H100 SXM5 80GB
+	"10de:2331": {"h100-pcie", 80 << 30}, // H100 PCIe 80GB
+	"10de:2336": {"h100", 80 << 30},      // H100
 	"10de:2337": {"h100-sxm5-64g", 64 << 30},
 	"10de:2338": {"h100-sxm5-96g", 96 << 30},
 	"10de:2339": {"h100-sxm5-94g", 94 << 30},
 	"10de:233a": {"h800l-94g", 94 << 30},
-	"10de:233b": {"h200-nvl", 141 << 30},   // H200 NVL 141GB
+	"10de:233b": {"h200-nvl", 141 << 30}, // H200 NVL 141GB
 	"10de:233d": {"h100-96g", 96 << 30},
 	"10de:2321": {"h100l-94g", 94 << 30},
 	"10de:2322": {"h800-pcie", 80 << 30},   // H800 PCIe 80GB
-	"10de:2324": {"h800", 80 << 30},         // H800 80GB
-	"10de:2342": {"gh200-120g", 96 << 30},   // GH200 120GB (96GB HBM3e)
+	"10de:2324": {"h800", 80 << 30},        // H800 80GB
+	"10de:2342": {"gh200-120g", 96 << 30},  // GH200 120GB (96GB HBM3e)
 	"10de:2348": {"gh200-144g", 144 << 30}, // GH200 144G HBM3e
 	// Blackwell (GB100/GB110).
-	"10de:2901": {"b200", 192 << 30},        // B200 192GB
+	"10de:2901": {"b200", 192 << 30},          // B200 192GB
 	"10de:2909": {"hgx-b200-168g", 168 << 30}, // HGX B200 168GB
-	"10de:2941": {"hgx-gb200", 192 << 30},   // HGX GB200 192GB
-	"10de:3182": {"b300-sxm6", 288 << 30},   // B300 SXM6 288GB
+	"10de:2941": {"hgx-gb200", 192 << 30},     // HGX GB200 192GB
+	"10de:3182": {"b300-sxm6", 288 << 30},     // B300 SXM6 288GB
 	"10de:31a1": {"gb300-maxq", 288 << 30},
 	"10de:31c2": {"gb300", 288 << 30},
 	"10de:31c3": {"gb300", 288 << 30},
@@ -459,9 +459,9 @@ func discoverNumaNodes(ctx context.Context, client *talosclient.Client, result *
 		}
 
 		if err != nil {
-		log.FromContext(ctx).Error(err, "reading NUMA node directory listing")
+			log.FromContext(ctx).Error(err, "reading NUMA node directory listing")
 
-		return
+			return
 		}
 
 		if info == nil {

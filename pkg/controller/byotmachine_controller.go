@@ -23,13 +23,15 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	cloudproviderapi "k8s.io/cloud-provider/api"
 
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
+	clusterv1beta2 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/controllers/clustercache"
 	"sigs.k8s.io/cluster-api/util"
-	"sigs.k8s.io/cluster-api/util/conditions"
+	v1beta2conditions "sigs.k8s.io/cluster-api/util/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/patch"
 	"sigs.k8s.io/cluster-api/util/finalizers"
 	"sigs.k8s.io/cluster-api/util/kubeconfig"
-	"sigs.k8s.io/cluster-api/util/patch"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
@@ -611,7 +613,7 @@ func (r *ByotMachineReconciler) reconcileAdopted(
 	ctx context.Context,
 	patchHelper *patch.Helper,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) (ctrl.Result, error) {
 	upgradeResult, handled, err := r.ensureTalosVersion(ctx, patchHelper, byotMachine, machine)
 	if err != nil {
@@ -642,7 +644,7 @@ func (r *ByotMachineReconciler) reconcileAdopted(
 func (r *ByotMachineReconciler) resolveApplyAuth(
 	ctx context.Context,
 	patchHelper *patch.Helper,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 	byotMachine *infrav1.ByotMachine,
 ) ([]byte, bool, *ctrl.Result, error) {
 	// Re-application on an already-adopted machine: use the cluster's own
@@ -683,7 +685,7 @@ func (r *ByotMachineReconciler) awaitClusterTalosConfig(
 func (r *ByotMachineReconciler) preflightJoin(
 	ctx context.Context,
 	patchHelper *patch.Helper,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 	byotMachine *infrav1.ByotMachine,
 ) ([]byte, bool, *ctrl.Result, error) {
 	endpoints := machineEndpoints(byotMachine)
@@ -748,7 +750,7 @@ func (r *ByotMachineReconciler) ensureTalosVersion(
 	ctx context.Context,
 	patchHelper *patch.Helper,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) (ctrl.Result, bool, error) {
 	if byotMachine.Spec.DesiredTalosVersion == nil || *byotMachine.Spec.DesiredTalosVersion == "" {
 		return ctrl.Result{}, false, nil
@@ -917,7 +919,7 @@ func (r *ByotMachineReconciler) upgradeProbeAndIssue(
 	ctx context.Context,
 	patchHelper *patch.Helper,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 	desired string,
 ) (ctrl.Result, bool, error) {
 	endpoints := machineEndpoints(byotMachine)
@@ -1063,7 +1065,7 @@ func (r *ByotMachineReconciler) upgradeInFlight(
 	ctx context.Context,
 	patchHelper *patch.Helper,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) (ctrl.Result, bool, error) {
 	endpoints := machineEndpoints(byotMachine)
 
@@ -1268,7 +1270,7 @@ func (r *ByotMachineReconciler) syncHostTalosVersion(
 func (r *ByotMachineReconciler) applyAndMarkAdopted(
 	ctx context.Context,
 	patchHelper *patch.Helper,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 	byotMachine *infrav1.ByotMachine,
 	machineConfig []byte,
 	configHash string,
@@ -1405,7 +1407,7 @@ func (r *ByotMachineReconciler) linkNode(
 	ctx context.Context,
 	patchHelper *patch.Helper,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) (ctrl.Result, error) {
 	result, err := r.updateNodeProviderID(ctx, patchHelper, byotMachine, machine)
 	if err != nil {
@@ -1446,7 +1448,7 @@ func (r *ByotMachineReconciler) updateNodeProviderID(
 	ctx context.Context,
 	patchHelper *patch.Helper,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) (ctrl.Result, error) {
 	if byotMachine.Status.NodeUpdated || byotMachine.Spec.ProviderID == nil {
 		return ctrl.Result{}, nil
@@ -1679,7 +1681,7 @@ func removeUninitializedTaint(taints []corev1.Taint) []corev1.Taint {
 func (r *ByotMachineReconciler) syncNodeLabels(
 	ctx context.Context,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) (ctrl.Result, error) {
 	if r.getWorkloadClient == nil {
 		return ctrl.Result{}, nil
@@ -1845,20 +1847,20 @@ func (r *ByotMachineReconciler) ensureNodeLinked(
 	ctx context.Context,
 	patchHelper *patch.Helper,
 	byotMachine *infrav1.ByotMachine,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) (ctrl.Result, error) {
 	if !byotMachine.Status.Ready || byotMachine.Spec.ProviderID == nil {
 		return ctrl.Result{}, nil
 	}
 
-	latest := &clusterv1.Machine{}
+	latest := &clusterv1beta2.Machine{}
 
 	err := r.Client.Get(ctx, ctrlclient.ObjectKeyFromObject(machine), latest)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("failed to get owner Machine %s: %w", machine.Name, err)
 	}
 
-	if latest.Status.NodeRef != nil {
+	if latest.Status.NodeRef.IsDefined() {
 		if _, ok := byotMachine.Annotations[nodeLinkRetriggerAnnotation]; ok {
 			delete(byotMachine.Annotations, nodeLinkRetriggerAnnotation)
 
@@ -2074,7 +2076,7 @@ func (r *ByotMachineReconciler) resetCredentialCandidates(
 func (r *ByotMachineReconciler) adoptionInputs(
 	ctx context.Context,
 	byotMachine *infrav1.ByotMachine,
-) (*clusterv1.Machine, []byte, *ctrl.Result, error) {
+) (*clusterv1beta2.Machine, []byte, *ctrl.Result, error) {
 	logger := log.FromContext(ctx)
 
 	machine, err := util.GetOwnerMachine(ctx, r.Client, byotMachine.ObjectMeta)
@@ -2180,7 +2182,7 @@ func ownedTalosVersionReady() patch.Option {
 // bootstrap provider for the given Machine.
 func (r *ByotMachineReconciler) bootstrapData(
 	ctx context.Context,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 ) ([]byte, error) {
 	if machine.Spec.Bootstrap.DataSecretName == nil {
 		return nil, ErrBootstrapDataNotReady
@@ -2282,7 +2284,7 @@ func (r *ByotMachineReconciler) recordPreflightFailure(
 func (r *ByotMachineReconciler) awaitControlPlaneReady(
 	ctx context.Context,
 	patchHelper *patch.Helper,
-	machine *clusterv1.Machine,
+	machine *clusterv1beta2.Machine,
 	byotMachine *infrav1.ByotMachine,
 ) (ctrl.Result, bool, error) {
 	if _, isControlPlane := machine.Labels[clusterv1.MachineControlPlaneLabel]; isControlPlane {
@@ -2322,7 +2324,7 @@ func (r *ByotMachineReconciler) clusterControlPlaneReady(
 	clusterName string,
 	namespace string,
 ) (bool, error) {
-	cluster := &clusterv1.Cluster{}
+	cluster := &clusterv1beta2.Cluster{}
 
 	err := r.Client.Get(ctx, ctrlclient.ObjectKey{Name: clusterName, Namespace: namespace}, cluster)
 	if apierrors.IsNotFound(err) {
@@ -2333,7 +2335,7 @@ func (r *ByotMachineReconciler) clusterControlPlaneReady(
 		return false, fmt.Errorf("failed to get Cluster %s/%s: %w", namespace, clusterName, err)
 	}
 
-	return conditions.IsTrue(cluster, clusterv1.ControlPlaneReadyCondition), nil
+	return v1beta2conditions.IsTrue(cluster, clusterv1beta2.ClusterControlPlaneAvailableCondition), nil
 }
 
 // clusterTalosConfig loads the talosconfig generated by the bootstrap provider

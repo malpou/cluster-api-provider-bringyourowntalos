@@ -9,14 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
-	"sigs.k8s.io/cluster-api/util/conditions"
-	"sigs.k8s.io/cluster-api/util/patch"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	clusterv1beta2 "sigs.k8s.io/cluster-api/api/core/v1beta2"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
+	"sigs.k8s.io/cluster-api/util/deprecated/v1beta1/patch"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -27,7 +27,7 @@ func newClaimingByotMachine(hostRef string) *infrav1.ByotMachine {
 			Namespace: testNamespace,
 			UID:       testMachineUID,
 			Labels: map[string]string{
-				clusterv1.ClusterNameLabel: testClusterName,
+				clusterv1beta2.ClusterNameLabel: testClusterName,
 			},
 		},
 		Spec: infrav1.ByotMachineSpec{
@@ -54,7 +54,7 @@ func TestClaimHostRequeuesWhenHostUnavailable(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := newClaimingByotMachine("missing-host")
 	host := newAvailableByotHost("missing-host", testHostPublicIP)
@@ -82,7 +82,7 @@ func TestClaimHostRequeuesWhenHostMissing(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := newClaimingByotMachine("no-such-host")
 
@@ -106,7 +106,7 @@ func TestClaimHostClaimsAvailableHost(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := newClaimingByotMachine(testHostName)
 	host := newAvailableByotHost(testHostName, testHostPublicIP)
@@ -144,7 +144,7 @@ func TestClaimHostIdempotentWhenAlreadyClaimed(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := newClaimingByotMachine(testHostName)
 	machine.Status.ResolvedHost = testHostName
@@ -176,12 +176,12 @@ func TestClaimHostSelectorPicksFirstAvailableByLabel(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := &infrav1.ByotMachine{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: testMachineName, Namespace: testNamespace, UID: testMachineUID,
-			Labels: map[string]string{clusterv1.ClusterNameLabel: testClusterName},
+			Labels: map[string]string{clusterv1beta2.ClusterNameLabel: testClusterName},
 		},
 		Spec: infrav1.ByotMachineSpec{
 			HostSelector: &metav1.LabelSelector{
@@ -219,7 +219,7 @@ func TestClaimHostSelectorRequeuesWhenNoneAvailable(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := &infrav1.ByotMachine{
 		ObjectMeta: metav1.ObjectMeta{
@@ -252,7 +252,7 @@ func TestClaimHostLostClaimReclaims(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	// ByotMachine thinks it claimed a host, but the host has been released
 	// (claimRef cleared, phase Available). claimHost must re-claim it.
@@ -284,7 +284,7 @@ func TestClaimHostTransientGetErrorKeepsResolvedHost(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	// ByotMachine holds a valid claim; a transient Get error (throttle/timeout)
 	// must not clear ResolvedHost, or the still-Claimed host would be orphaned.
@@ -340,7 +340,7 @@ func TestClaimHostLostRaceRequeuesOnConflict(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	// Two ByotMachines race one Available host; this one loses the
 	// compare-and-swap (Status().Update conflicts because another writer set
@@ -386,7 +386,7 @@ func TestClaimHostSetsResolvedInternalIP(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := newClaimingByotMachine(testHostName)
 	host := newAvailableByotHost(testHostName, testHostPublicIP)
@@ -414,7 +414,7 @@ func TestClaimHostInternalIPEmptyWhenNoHardware(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := newClaimingByotMachine(testHostName)
 	host := newAvailableByotHost(testHostName, testHostPublicIP)
@@ -439,7 +439,7 @@ func TestClaimHostCustomRequeueAfterBootstrapFlowsThrough(t *testing.T) {
 	t.Parallel()
 
 	scheme := newTestScheme(t)
-	require.NoError(t, clusterv1.AddToScheme(scheme))
+	require.NoError(t, clusterv1beta2.AddToScheme(scheme))
 
 	machine := newClaimingByotMachine("no-such-host")
 
